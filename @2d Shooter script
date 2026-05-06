@@ -1,0 +1,148 @@
+import pygame
+import random
+
+pygame.init()
+
+# Screen
+WIDTH, HEIGHT = 800, 600
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("5v5 Shooter")
+
+# Colors
+WHITE = (255, 255, 255)
+RED = (200, 50, 50)
+BLUE = (50, 50, 200)
+BLACK = (0, 0, 0)
+
+clock = pygame.time.Clock()
+
+GRAVITY = 0.5
+GROUND = HEIGHT - 40
+
+# Player class
+class Player:
+    def __init__(self, x, y, color, is_player=False):
+        self.rect = pygame.Rect(x, y, 20, 40)
+        self.color = color
+        self.health = 100
+        self.speed = 4
+        self.vel_y = 0
+        self.on_ground = False
+        self.is_player = is_player
+        self.crouching = False
+
+    def move_ai(self):
+        dx = random.choice([-1, 0, 1]) * self.speed
+        self.rect.x += dx
+
+    def handle_input(self, keys):
+        if keys[pygame.K_a]:
+            self.rect.x -= self.speed
+        if keys[pygame.K_d]:
+            self.rect.x += self.speed
+        if keys[pygame.K_w] and self.on_ground:
+            self.vel_y = -10
+        self.crouching = keys[pygame.K_s]
+
+    def apply_gravity(self):
+        self.vel_y += GRAVITY
+        self.rect.y += int(self.vel_y)
+
+        if self.rect.y >= GROUND:
+            self.rect.y = GROUND
+            self.vel_y = 0
+            self.on_ground = True
+        else:
+            self.on_ground = False
+
+    def draw(self):
+        if self.crouching:
+            draw_rect = pygame.Rect(self.rect.x, self.rect.y + 20, 20, 20)
+        else:
+            draw_rect = self.rect
+        pygame.draw.rect(screen, self.color, draw_rect)
+
+# Bullet class
+class Bullet:
+    def __init__(self, x, y, direction):
+        self.rect = pygame.Rect(x, y, 6, 4)
+        self.speed = 8
+        self.direction = direction
+
+    def move(self):
+        self.rect.x += self.direction * self.speed
+
+    def draw(self):
+        pygame.draw.rect(screen, WHITE, self.rect)
+
+# Create teams
+team_red = [Player(random.randint(0, WIDTH//2), GROUND, RED) for _ in range(5)]
+team_blue = [Player(random.randint(WIDTH//2, WIDTH), GROUND, BLUE) for _ in range(5)]
+
+# Make first red player user-controlled
+player = team_red[0]
+player.is_player = True
+
+bullets = []
+
+running = True
+while running:
+    clock.tick(60)
+    screen.fill(BLACK)
+
+    keys = pygame.key.get_pressed()
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_q:
+                direction = 1  # shoot right
+                bullets.append(Bullet(player.rect.centerx, player.rect.centery, direction))
+
+    # Update players
+    for p in team_red + team_blue:
+        if p.is_player:
+            p.handle_input(keys)
+        else:
+            p.move_ai()
+
+        p.apply_gravity()
+
+        # Keep in bounds
+        p.rect.x = max(0, min(WIDTH - 20, p.rect.x))
+
+    # AI shooting
+    for shooter in team_blue:
+        if team_red:
+            if random.random() < 0.02:
+                bullets.append(Bullet(shooter.rect.centerx, shooter.rect.centery, -1))
+
+    # Move bullets
+    for bullet in bullets[:]:
+        bullet.move()
+
+        for team in [team_red, team_blue]:
+            for p in team[:]:
+                if bullet.rect.colliderect(p.rect):
+                    p.health -= 20
+                    if p.health <= 0:
+                        team.remove(p)
+                    if bullet in bullets:
+                        bullets.remove(bullet)
+
+    # Draw ground
+    pygame.draw.rect(screen, WHITE, (0, GROUND + 40, WIDTH, 5))
+
+    # Draw players
+    for p in team_red + team_blue:
+        p.draw()
+
+    # Draw bullets
+    for b in bullets:
+        b.draw()
+
+    pygame.display.flip()
+
+pygame.quit()
